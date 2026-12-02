@@ -1,0 +1,4 @@
+interface:
+  display_name: "Game Autoresearch"
+  short_description: "Build or wrap a fast game simulator + parallel real-asset HTML replay verifier, benchmark Modal L40S/H100 throughput early, and run autonomous AI research loops"
+  default_prompt: "Use $game-autoresearch to set up the contract, assess or build a fast simulator with a parallel real-asset HTML visual verifier, benchmark and optimize training speed early on Modal L40S/H100, and iterate toward the goal."
