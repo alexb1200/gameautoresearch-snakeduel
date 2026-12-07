@@ -1,0 +1,6 @@
+{"architecture": {"width": 32, "depth": 2, "hidden": 128},
+ "num_envs": 8192, "sets": 2, "rollout_steps": 32,
+ "learning_rate": 0.0003, "gamma": 0.995, "gae_lambda": 0.95, "clip": 0.2,
+ "value_coef": 0.5, "entropy_coef": 0.01, "max_grad_norm": 0.5,
+ "epochs": 2, "minibatches": 8, "compute_dtype": "bfloat16", "compile": true,
+ "save_seconds": 30, "progress_seconds": 10}

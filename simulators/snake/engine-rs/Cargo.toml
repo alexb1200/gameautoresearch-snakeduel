@@ -1,0 +1,26 @@
+[package]
+name = "snake_engine"
+version = "0.1.0"
+edition = "2021"
+description = "Batched two-snake engine for SnakeDuel training: the rules of snakeduel/engine.py, checked against it"
+license = "MIT"
+
+[lib]
+name = "snake_engine"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["python"]
+python = ["dep:pyo3", "dep:numpy"]
+
+[dependencies]
+pyo3 = { version = "0.23", features = ["extension-module", "abi3-py311"], optional = true }
+numpy = { version = "0.23", optional = true }
+rayon = "1"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+debug = false
+overflow-checks = false
