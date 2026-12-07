@@ -85,8 +85,15 @@ SOURCE_GROUPS = {
     # on the host, because a researcher who can run commands on a lease could otherwise build the engine there.
     'hex': ('simulators/__init__.py', 'simulators/hex/__init__.py', 'simulators/hex/engine.py',
             'simulators/hex/reference.py', 'simulators/hex/heuristic.py'),
+    # The tournament engine and its bots, the frozen observation, and the batched Rust engine's source. The
+    # opponents' programs stay on the host (the release's private/), as MoHex does for Hex.
+    'snake': ('simulators/__init__.py', 'simulators/snake/__init__.py', 'simulators/snake/observe.py',
+              'simulators/snake/reference', 'simulators/snake/engine-rs/Cargo.toml',
+              'simulators/snake/engine-rs/pyproject.toml', 'simulators/snake/engine-rs/src'),
 }
-GAMES = tuple(SOURCE_GROUPS)
+# Only the games this repository carries (simulators/catalog.json); the other source groups are kept as upstream wrote them.
+GAMES = tuple(game for game in SOURCE_GROUPS
+              if game in json.loads((ROOT / "simulators/catalog.json").read_text())["games"])
 
 # workspace path -> path inside the game's native trainer tree.
 _NATIVE_PREFIX = {'tavern': 'starter/', 'clash': ''}

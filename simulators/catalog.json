@@ -153,6 +153,16 @@
       "current_harness": "harness/README.md",
       "current_benchmark_contract": "simulators/hex/autoresearch/benchmark.json",
       "harness_backend": "harness/games/hex"
+    },
+    "snake": {
+      "name": "Snake duel (SnakeBench rules)",
+      "directory": "simulators/snake",
+      "tests": "simulators/snake/tests",
+      "autoresearch": "simulators/snake/autoresearch",
+      "agent_brief": "simulators/snake/autoresearch/task/brief.md",
+      "game_rules": "simulators/snake/autoresearch/task/game_rules/README.md",
+      "current_harness": "harness/README.md",
+      "harness_backend": "harness/games/snake"
     }
   }
 }

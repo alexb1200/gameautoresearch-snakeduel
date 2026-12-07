@@ -162,7 +162,8 @@ def instruction(game, variant, *, research_seconds, final_train_seconds, wall_se
                 'graded. A larger one is rejected.')
     session += [size,
                 f'- Workers: {hardware}.',
-                budget.describe(budget_mode or (budget.USD if research_usd is not None else budget.SECONDS)),
+                budget.describe(budget_mode or (budget.USD if research_usd is not None else budget.SECONDS),
+                                concurrency=spec.get('concurrency')),
                 f'- Wall-clock limit for this terminal session: {duration(wall_seconds)}.',
                 '- `ar budget` is authoritative if it disagrees with these numbers.']
     if use_budget:
@@ -307,6 +308,12 @@ def build(game, variant, release, out, *, research_seconds, final_train_seconds,
         folders = sorted({str(PurePosixPath(name).parent) for name in extra})
         dockerfile += ('RUN cd /workspace && chown researcher:researcher ' + ' '.join(folders + extra)
                        + ' && chmod 755 ' + ' '.join(folders) + ' && chmod 644 ' + ' '.join(extra) + '\n')
+    wheels = workspace.public(release) / 'wheels'
+    if spec.get('box_wheels') and wheels.is_dir():
+        # The game's own engine, so the box can run the researcher's real train.py in `ar check` (as Hex's
+        # plain-PyTorch engine can). The box stays offline at run time; this installs at build time.
+        shutil.copytree(wheels, environment / 'wheels')
+        dockerfile += 'COPY wheels /wheels\nRUN pip install --no-cache-dir --no-deps /wheels/*.whl && rm -rf /wheels\n'
     (environment / 'Dockerfile').write_text(dockerfile)
     (out / 'tests').mkdir()
     (out / 'tests/test.sh').write_text(VERIFIER)

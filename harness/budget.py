@@ -51,8 +51,12 @@ def limits(mode):
     return dict(PARALLEL if mode == USD else LINEAR)
 
 
-def describe(mode, research_seconds=None, research_usd=None):
-    """The researcher-facing sentence for how jobs run in this mode."""
+def describe(mode, research_seconds=None, research_usd=None, concurrency=None):
+    """The researcher-facing sentence for how jobs run in this mode. `concurrency` 1 (a game whose one worker
+    machine has one GPU, as the Snake duel's) makes dollar mode linear too."""
+    if mode == USD and concurrency == 1:
+        return ('- Jobs: one at a time (the worker has one GPU); each worker second is charged at the price of its '
+                'shape, and a running job holds its whole grant until it ends.')
     if mode == USD:
         return (f'- Jobs: up to {PARALLEL["max_concurrent_jobs"]} at once (at most {PARALLEL["max_concurrent_gpus"]} '
                 'GPUs); each worker second is charged at the price of its shape, and a queued or running job holds '

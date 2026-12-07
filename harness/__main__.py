@@ -176,7 +176,7 @@ def main(argv=None):
                                     backend_options=options(args.backend_option), final=not args.skip_final,
                                     wall_seconds=args.wall_seconds)
     elif args.command == 'final':
-        policy.require_modal()
+        pass  # Snake duel: no Modal
         result = session.final_training(args.session, backend_options=options(args.backend_option))
     elif args.command == 'retrain':
         policy.verify_release(args.game, args.release)
@@ -190,7 +190,7 @@ def main(argv=None):
                           final_train_seconds=final_train, retrain_seed=registry.spec(args.game)['retrain_seed'],
                           executed=False)
         else:
-            policy.require_modal()
+            pass  # Snake duel: no Modal
             result = session.retrain(args.game, args.release, args.out, **common)
     elif args.command == 'grade':
         result = session.grade(args.session, backend_options=options(args.backend_option))

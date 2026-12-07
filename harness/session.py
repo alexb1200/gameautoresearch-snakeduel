@@ -17,7 +17,7 @@ import time
 import uuid
 
 from harness import agents, budget, policy, registry, task, workspace
-from harness.transport import Bridge, serve
+from harness.transport import DockerBox, serve
 from harness.broker import Broker, write_json
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,13 +48,10 @@ def harbor_binary(explicit=None):
 def harbor_command(binary, task_dir, out, session, model, *, agent=None, api_base=None, reasoning_effort=None,
                    model_info=None, agent_kwargs=(), box_tag=None):
     adapter = agents.get(agent)
-    command = [binary, 'run', '-p', str(task_dir), '-a', adapter['harbor'], '-m', model, '-e', 'modal',
-               '-o', str(out), '--job-name', session, '-n', '1', '-y',
-               '--ek', 'app_name=' + APP, '--ek', 'labels=' + json.dumps({'ar_session': box_tag or session}),
-               # The box keeps the task's cpus/memory as a hard cap but reserves only Modal's minimum: Modal bills
-               # max(reservation, use), and a researcher's box mostly waits on the model (2026-11-17: 4 CPU / 16 GiB
-               # reserved for the whole session was ~30 % of a Pokemon campaign's Modal bill).
-               '--cpus', 'limit', '--memory', 'limit']
+    # Snake duel: the box is a Docker container on the session's own GCP machine (Harbor `-e docker`), not a
+    # Modal sandbox; the broker finds it by the job name Harbor gives its compose project (transport.DockerBox).
+    command = [binary, 'run', '-p', str(task_dir), '-a', adapter['harbor'], '-m', model, '-e', 'docker',
+               '-o', str(out), '--job-name', session, '-n', '1', '-y']
     for item in agents.command_kwargs(adapter, api_base=api_base, reasoning_effort=reasoning_effort,
                                       model_info=model_info, extra=agent_kwargs):
         command += ['--ak', item]
@@ -63,10 +60,7 @@ def harbor_command(binary, task_dir, out, session, model, *, agent=None, api_bas
 
 def harbor_environment(key_file=None, key_env=None):
     """The model key reaches Harbor through its environment only."""
-    env = dict(os.environ, MODAL_ENVIRONMENT=policy.ENVIRONMENT)
-    policy.direct_modal(env)
-    if not policy.in_modal():  # a cloud coordinator authenticates as its own container
-        env['MODAL_PROFILE'] = policy.MODAL_WORKSPACE
+    env = dict(os.environ)
     if key_file:
         path = Path(key_file)
         if path.stat().st_mode & 0o077:
@@ -206,7 +200,7 @@ def run(game, variant, release, out, *, model, agent=None, smoke=False, research
     usd = settings.get('research_usd')
     live = launcher is None
     if live:
-        policy.require_modal()
+        pass  # Snake duel: no Modal; workers are processes on this machine
         binary = harbor_binary(harbor)
     # The box's Modal tag must be unique among all concurrent sessions: brokers find their box by it, and
     # sessions in different folders often share a folder name (e.g. three models' `smoke-1`).
@@ -419,11 +413,7 @@ def _conduct(out, game, settings, backend, *, task_dir, job, box_tag, deadline, 
             write_json(out / ('harbor-command.json' if job == out.name else f'harbor-command-{job}.json'), command)
             environment = harbor_environment(key_file, key_env or adapter['key_env'])
             process = launch_harbor(command, environment, out / 'harbor.log')
-            # The box is reached with Harbor's own Modal client; see harness/transport.py.
-            bridge = Bridge(Path(binary).parent / 'python', ['--app', APP, '--session', box_tag,
-                                                              '--environment', policy.ENVIRONMENT],
-                            env={k: v for k, v in environment.items() if not k.endswith('_API_KEY')}, cwd=ROOT)
-            find_box = bridge.find
+            find_box = lambda: DockerBox.find(Path(task_dir).name)  # noqa: E731
         else:
             process = start()
         server = threading.Thread(target=serve_until, args=(stop, find_box, broker, backend, out / 'broker-errors.jsonl'),
@@ -453,12 +443,12 @@ def _conduct(out, game, settings, backend, *, task_dir, job, box_tag, deadline, 
         finally:
             stop.set()
             server.join(timeout=120)
-            if bridge is not None:
+            if live:
                 try:
-                    result['box_terminated_by_host'] = bridge.terminate()
+                    box = DockerBox.find(Path(task_dir).name)
+                    result['box_terminated_by_host'] = bool(box) and box.terminate()
                 except Exception as exc:
                     result['box_cleanup_error'] = type(exc).__name__ + ': ' + str(exc)[:300]
-                bridge.close()
         if paused is not None and result['error'] is None:
             # Paused: every worker is stopped and settled, and nothing is finalized. The session stays open in
             # its ledger and session.json; `resume` continues it with what is left of its budget and wall clock.
@@ -526,7 +516,7 @@ def resume(out, *, api_base=None, key_file=None, key_env=None, model_info=None, 
     policy.verify_release(game, settings['release'], code_only=True)
     live = launcher is None
     if live:
-        policy.require_modal()
+        pass  # Snake duel: no Modal; workers are processes on this machine
     launch = json.loads((out / LAUNCH).read_text()) if (out / LAUNCH).is_file() else {}
     api_base = api_base or launch.get('api_base')
     key_file = key_file or launch.get('key_file')
@@ -741,7 +731,7 @@ def grade(out, backend_options=None):
     settings, game = binding['settings'], binding['game']
     if (out / 'grade.json').exists():
         raise FileExistsError('This session is already graded')
-    policy.require_modal()
+    pass  # Snake duel: no Modal; grading runs on this machine
     policy.verify_release(game, settings['release'], code_only=True)
     session = json.loads((out / 'session.json').read_text())
     if not session['finalized'] or not session['submissions']:

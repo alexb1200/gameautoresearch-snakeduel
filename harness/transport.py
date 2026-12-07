@@ -113,6 +113,59 @@ class ModalBox:
         return False
 
 
+class DockerBox:
+    """The Harbor-created box when Harbor runs with `-e docker` on this host (the Snake duel's GCP machine).
+
+    Harbor 0.25 names the compose project `<task folder name[:32]>__<7 random characters>__env`; the box is
+    that project's `main` service. Exactly one live match is required: serving another session's box would
+    corrupt both sessions.
+    """
+
+    def __init__(self, container):
+        self.container = container
+
+    @classmethod
+    def find(cls, task_name):
+        listed = subprocess.run(['docker', 'ps', '--filter', 'label=com.docker.compose.service=main', '--format',
+                                 '{{.ID}} {{.Label "com.docker.compose.project"}}'],
+                                capture_output=True, text=True, timeout=30)
+        if listed.returncode != 0:
+            raise RuntimeError('docker ps failed: ' + listed.stderr[-300:])
+        prefix = re.sub(r'[^a-z0-9_-]', '-', task_name[:32].rstrip('_-').lower()) + '__'
+        live = [line.split()[0] for line in listed.stdout.splitlines()
+                if len(line.split()) == 2 and line.split()[1].startswith(prefix) and line.split()[1].endswith('__env')]
+        if len(live) > 1:
+            raise RuntimeError(f'{len(live)} live boxes match the task {task_name!r}')
+        return cls(live[0]) if live else None
+
+    def _exec(self, code, *args, stdin=None):
+        done = subprocess.run(['docker', 'exec', '-i', self.container, 'python3', '-I', '-c', code, *args],
+                              input=stdin, capture_output=True, text=True, timeout=60)
+        if done.returncode:
+            raise RuntimeError('Box command failed: ' + done.stderr[-500:])
+        return done.stdout
+
+    def pending(self):
+        return json.loads(self._exec(LIST) or '{}')
+
+    def reply(self, name, value):
+        self._exec(REPLY, name, stdin=json.dumps(value))
+
+    def alive(self):
+        done = subprocess.run(['docker', 'inspect', '-f', '{{.State.Running}}', self.container],
+                              capture_output=True, text=True, timeout=30)
+        return done.returncode == 0 and done.stdout.strip() == 'true'
+
+    def snapshot(self, names):
+        return json.loads(self._exec(SNAPSHOT, json.dumps(list(names))) or '{}')
+
+    def terminate(self):
+        if self.alive():
+            subprocess.run(['docker', 'rm', '-f', self.container], capture_output=True, timeout=60)
+            return True
+        return False
+
+
 class Bridge:
     """The box as seen through a bridge subprocess. Same interface as the boxes above."""
 
